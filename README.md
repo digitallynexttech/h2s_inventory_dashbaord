@@ -4,7 +4,7 @@ The workspace runs on the Next.js App Router. Auth.js handles email and password
 
 ## Run locally
 
-Use Node.js 24.
+Use Node.js 24. For a fresh workspace, set `H2S_GOOGLE_WORKBOOK_URL` in `.env.local` or pass an exported ORDER SUMMARY workbook to the seed command.
 
 ```powershell
 npm ci
@@ -39,7 +39,7 @@ npm run seed -- "C:\path\to\order-summary.xlsx"
 node --env-file=.env.vercel.local scripts/seed-next-workspace.js
 ```
 
-   A fresh remote database without migrated accounts requires `H2S_ADMIN_PASSWORD` for this command. A migration copies the existing account hashes and data to the chosen database. The bundled inventory snapshot is used for a fresh workspace when there is no previous SQLite database.
+   A fresh remote database without migrated accounts requires `H2S_ADMIN_PASSWORD` for this command. A migration copies the existing account hashes and data to the chosen database. For a fresh workspace, set `H2S_INVENTORY_SEED_FILE` to a local inventory JSON snapshot to bring over existing transactions. Without a snapshot, the inventory starts from its opening balances.
 4. Deploy and open `/health`. A seeded installation reports `healthy`. Sign in and confirm the workbook and inventory views.
 
 `var/`, database files, spreadsheets, and instance secrets stay outside the deployment bundle. Inventory backups are stored in PostgreSQL and are available under **Backups & Recovery**. Use your PostgreSQL provider's backup tooling for full workspace recovery, including accounts and workbooks.
@@ -48,10 +48,9 @@ node --env-file=.env.vercel.local scripts/seed-next-workspace.js
 
 ```powershell
 npm test
-npm run test:upstream
 npm run build
 ```
 
-The earlier local frontend and hosting configuration are archived in `legacy/`.
+Historical diagnostics and real datasets are kept in the original local workspace.
 
 # h2s_inventory_dashbaord

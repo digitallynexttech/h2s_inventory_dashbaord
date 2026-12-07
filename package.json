@@ -1,0 +1,33 @@
+{
+  "name": "h2s-dashboard",
+  "version": "1.0.0",
+  "description": "Hard2Soft inventory dashboard and order workbook",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 5051",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 5051",
+    "seed": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed-next-workspace.js",
+    "test": "node --test server/tests/next-workspace.test.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.2",
+    "@fontsource-variable/plus-jakarta-sans": "5.3.1",
+    "bcryptjs": "^3.0.3",
+    "chart.js": "4.5.1",
+    "dompurify": "3.5.1",
+    "dotenv": "^18.0.7",
+    "googleapis": "^185.0.0",
+    "next": "16.5.1",
+    "next-auth": "5.0.0-beta.32",
+    "postgres": "3.4.9",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "3.4.19",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "yauzl": "3.2.0"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}
