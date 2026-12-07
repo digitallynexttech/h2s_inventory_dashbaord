@@ -31,7 +31,7 @@ npm run seed -- "C:\path\to\order-summary.xlsx"
 
 ## Deploy to Vercel
 
-1. Create a Vercel project with the **Next.js** preset, the repository root as the root directory, and Node.js **24.x**. Let Vercel use the default Next.js output configuration.
+1. Create a Vercel project with the **Next.js** preset, the repository root as the root directory, and Node.js **24.x**. Set the Vercel Output Directory override to `.next-h2s`.
 2. Connect a PostgreSQL database. Set `DATABASE_URL` to its pooled connection string and set a strong `AUTH_SECRET` for each app environment. Keep preview and production on separate databases if both need seeded records.
 3. Seed the target database from this workspace with its connection string loaded in the shell or a private env file. For example, use the same `DATABASE_URL` assigned to that deployment in a git-ignored file:
 

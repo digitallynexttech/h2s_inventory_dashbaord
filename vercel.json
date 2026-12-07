@@ -1,0 +1,4 @@
+{
+  "installCommand": "npm ci --no-audit --no-fund --fetch-retries=1 --fetch-timeout=45000",
+  "outputDirectory": ".next-h2s"
+}
