@@ -70,7 +70,10 @@ function inventoryWrite(verb, path, access, method, { key, parameter, result }) 
     const data = key ? body[key] : args[parameter];
     if (key && (!data || typeof data !== 'object' || Array.isArray(data))) throw new RequestError(400, key + ' is required.');
     if (key === 'orderData' && (typeof data.orderId !== 'string' || !data.orderId.trim())) throw new RequestError(400, 'Enter a valid order ID.');
-    const saved = await mutateInventory(db, inventory => inventory[method](user, data, body.reason ?? query.reason));
+    if (body.recordMode !== undefined && !['create', 'edit'].includes(body.recordMode)) {
+      throw new RequestError(400, 'Choose whether to create or edit the record.');
+    }
+    const saved = await mutateInventory(db, inventory => inventory[method](user, data, body.reason ?? query.reason, body.recordMode));
     return { success: true, [result]: saved };
   });
 }

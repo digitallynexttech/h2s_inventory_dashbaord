@@ -30,7 +30,7 @@ export function createInventoryController({ user, push }) {
   function getQuickFilterQueryParams() {
     if (!state.quickFilter || state.quickFilter === 'ALL') return '';
     const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
+    const todayStr = localDate(now);
     let startDate = '';
     let endDate = todayStr;
 
@@ -67,7 +67,12 @@ export function createInventoryController({ user, push }) {
     const region = document.getElementById('viewContainer');
     const draw = renderers[viewName];
     if (!region || !draw) return;
-    if (!region.childElementCount) region.textContent = 'Loading records?';
+    if (!region.childElementCount) {
+      const loading = document.createElement('p');
+      loading.setAttribute('role', 'status');
+      loading.textContent = 'Loading records…';
+      region.replaceChildren(loading);
+    }
     try {
       await draw();
     } catch (error) {
@@ -97,7 +102,6 @@ export function createInventoryController({ user, push }) {
               <div class="flex items-center gap-2">
                 <span class="text-xl">🏭</span>
                 <h3 class="text-base font-bold tracking-tight">Facility Finished Goods Stock Reconciliation</h3>
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">100% Reconciled to Reality</span>
               </div>
               <p class="text-xs text-slate-400 mt-1">Complete movement audit: every unit manufactured, dispatched, and returned to the facility.</p>
             </div>
@@ -419,15 +423,15 @@ export function createInventoryController({ user, push }) {
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <!-- Search & Controls Bar -->
           <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2 flex-1 min-w-[240px]">
-              <input type="text" id="mfgSearchInput" data-on-input="filterManufacturingTable" placeholder="Search batch number, operator, or date..." class="text-xs p-2 border rounded-lg border-slate-200 w-full sm:w-72">
+            <div class="flex items-center gap-2 flex-1 min-w-0">
+              <input type="search" aria-label="Search manufacturing batches" id="mfgSearchInput" data-on-input="filterManufacturingTable" placeholder="Search batch number, operator, or date..." class="text-xs p-2 border rounded-lg border-slate-200 w-full sm:w-72">
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
               <button data-on-click="openCreateReturnBatchModal" data-permission="manufacturing.write" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-3 py-2 rounded-lg text-xs transition shadow-sm flex items-center gap-1.5">
-                <span>🔄</span> + Add Return Batch
+                Add return inspection
               </button>
               <button data-on-click="openCreateBatchModal" data-permission="manufacturing.write" class="bg-slate-900 hover:bg-slate-800 text-white font-bold px-4 py-2 rounded-lg text-xs transition shadow-sm flex items-center gap-1.5">
-                <span>⚙️</span> + Enter New Batch
+                New batch
               </button>
             </div>
           </div>
@@ -493,17 +497,15 @@ export function createInventoryController({ user, push }) {
               </tbody>
             </table>
           </div>
+          <p id="mfgEmpty" role="status" class="p-4 text-sm text-slate-600" ${batches.length ? 'hidden' : ''}>No batches in this date range.</p>
         </div>
       </div>
     `);
   }
 
   function filterManufacturingTable() {
-    const q = document.getElementById('mfgSearchInput').value.toLowerCase();
-    const rows = document.querySelectorAll('#mfgTableBody tr');
-    rows.forEach(r => {
-      r.style.display = r.textContent.toLowerCase().includes(q) ? '' : 'none';
-    });
+    const query = document.getElementById('mfgSearchInput').value.trim().toLowerCase();
+    filterRows('mfg', row => row.textContent.toLowerCase().includes(query));
   }
 
   // ================= VIEW: SALES & DISPATCH =================
@@ -620,23 +622,18 @@ export function createInventoryController({ user, push }) {
           <!-- Search & Filters -->
           <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div class="flex flex-wrap items-center gap-3 flex-1">
-              <input type="text" id="salesSearchInput" data-on-input="filterSalesTable" placeholder="Search order ID, customer name, state..." class="text-xs p-2 border rounded-lg border-slate-200 w-full sm:w-80">
-              <select id="salesChannelFilter" data-on-change="filterSalesTable" class="text-xs p-2 border rounded-lg border-slate-200">
-                <option value="">All Channels</option>
-                <option value="SHOPIFY">SHOPIFY</option>
-                <option value="AMAZON">AMAZON</option>
-                <option value="FLIPKART">FLIPKART</option>
-                <option value="WARRANTY PIECE">WARRANTY PIECE</option>
+              <input type="search" aria-label="Search sales orders" id="salesSearchInput" data-on-input="filterSalesTable" placeholder="Search order ID, customer name, state..." class="text-xs p-2 border rounded-lg border-slate-200 w-full sm:w-80">
+              <select id="salesChannelFilter" aria-label="Sales channel" data-on-change="filterSalesTable" class="text-xs p-2 border rounded-lg border-slate-200">
+                <option value="">All channels</option>
+                ${[...new Set(orders.map(order => order.channel).filter(Boolean))].sort().map(value => `<option value="${escapeMarkup(value)}">${escapeMarkup(value.replaceAll('_', ' '))}</option>`).join('')}
               </select>
-              <select id="salesStatusFilter" data-on-change="filterSalesTable" class="text-xs p-2 border rounded-lg border-slate-200">
-                <option value="">All Statuses</option>
-                <option value="DELIVERED">DELIVERED</option>
-                <option value="RETURNED">RETURNED</option>
-                <option value="CANCELLED">CANCELLED</option>
+              <select id="salesStatusFilter" aria-label="Sales status" data-on-change="filterSalesTable" class="text-xs p-2 border rounded-lg border-slate-200">
+                <option value="">All statuses</option>
+                ${[...new Set(orders.map(order => order.status).filter(Boolean))].sort().map(value => `<option value="${escapeMarkup(value)}">${escapeMarkup(value.replaceAll('_', ' '))}</option>`).join('')}
               </select>
             </div>
             <button data-on-click="openCreateOrderModal" data-permission="sales.write" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-4 py-2 rounded-lg text-xs transition shadow-sm flex items-center gap-1.5">
-              <span>+</span> New Sales Order
+              New sales order
             </button>
           </div>
 
@@ -667,7 +664,7 @@ export function createInventoryController({ user, push }) {
                   const taxDisplay = o.igst > 0 ? `IGST: ₹${escapeMarkup(o.igst)}` : `CGST: ₹${escapeMarkup(o.cgst)} | SGST: ₹${escapeMarkup(o.sgst)}`;
 
                   return `
-                    <tr class="hover:bg-slate-50/80 transition ${isWarranty ? 'bg-purple-50/30' : isReturned ? 'bg-amber-50/40' : ''}">
+                    <tr data-channel="${escapeMarkup(o.channel)}" data-status="${escapeMarkup(o.status)}" class="hover:bg-slate-50/80 transition ${isWarranty ? 'bg-purple-50/30' : isReturned ? 'bg-amber-50/40' : ''}">
                       <td class="py-3 px-4 font-mono text-slate-600">${escapeMarkup(o.date)}</td>
                       <td class="py-3 px-4 font-mono font-bold text-slate-900">${escapeMarkup(o.orderId)}</td>
                       <td class="py-3 px-4">
@@ -713,24 +710,27 @@ export function createInventoryController({ user, push }) {
               </tbody>
             </table>
           </div>
+          <p id="salesEmpty" role="status" class="p-4 text-sm text-slate-600" ${orders.length ? 'hidden' : ''}>No sales orders in this date range.</p>
         </div>
       </div>
     `);
   }
 
   function filterSalesTable() {
-    const q = document.getElementById('salesSearchInput').value.toLowerCase();
-    const channel = document.getElementById('salesChannelFilter').value.toUpperCase();
-    const status = document.getElementById('salesStatusFilter').value.toUpperCase();
+    const query = document.getElementById('salesSearchInput').value.trim().toLowerCase();
+    const channel = document.getElementById('salesChannelFilter').value;
+    const status = document.getElementById('salesStatusFilter').value;
+    filterRows('sales', row => row.textContent.toLowerCase().includes(query) &&
+      (!channel || row.dataset.channel === channel) && (!status || row.dataset.status === status));
+  }
 
-    const rows = document.querySelectorAll('#salesTableBody tr');
-    rows.forEach(r => {
-      const text = r.textContent.toLowerCase();
-      const matchesQ = text.includes(q);
-      const matchesChannel = !channel || text.includes(channel.toLowerCase());
-      const matchesStatus = !status || text.includes(status.toLowerCase());
-      r.style.display = (matchesQ && matchesChannel && matchesStatus) ? '' : 'none';
-    });
+  function filterRows(table, matches) {
+    const rows = [...document.querySelectorAll('#' + table + 'TableBody tr')];
+    for (const row of rows) row.hidden = !matches(row);
+    if (!rows.length) return;
+    const empty = document.getElementById(table + 'Empty');
+    empty.textContent = 'No records match your filters.';
+    empty.hidden = rows.some(row => !row.hidden);
   }
 
   async function approveReturnRestock(orderId) {
@@ -1190,11 +1190,11 @@ export function createInventoryController({ user, push }) {
 
     form.reset();
     document.getElementById('exp-id').value = '';
-    document.getElementById('exp-date').value = new Date().toISOString().split('T')[0];
+    document.getElementById('exp-date').value = localDate(new Date());
     document.getElementById('exp-category').value = 'RENT';
     document.getElementById('exp-paymentMode').value = 'BANK_TRANSFER';
     if (title) title.textContent = 'Add Operating Expense';
-    modal.classList.remove('hidden');
+    openRecordDialog('expenseModal');
   }
 
   function openEditExpenseModal(id) {
@@ -1217,18 +1217,20 @@ export function createInventoryController({ user, push }) {
     document.getElementById('exp-notes').value = exp.remarks || '';
 
     if (title) title.textContent = 'Edit Operating Expense';
-    modal.classList.remove('hidden');
+    openRecordDialog('expenseModal');
   }
 
   function closeExpenseModal() {
     const modal = document.getElementById('expenseModal');
-    if (modal) modal.classList.add('hidden');
+    modal?.close();
   }
 
   async function handleExpenseSubmit(e) {
     e.preventDefault();
+    e.target.querySelector('[data-record-error]').hidden = true;
     const submitBtn = document.getElementById('saveExpenseSubmitBtn');
-    if (submitBtn) submitBtn.disabled = true;
+    if (submitBtn.disabled) return;
+    submitBtn.disabled = true;
 
     try {
       const id = document.getElementById('exp-id').value.trim();
@@ -1241,7 +1243,7 @@ export function createInventoryController({ user, push }) {
       const remarks = document.getElementById('exp-notes').value.trim();
 
       if (!date || !category || !description || isNaN(amount) || amount <= 0) {
-        showToast('Please fill all required fields with a valid amount.', 'error');
+        reportError(e.target.querySelector('[data-record-error]'), new Error('Complete the required fields and enter an amount greater than zero.'));
         return;
       }
 
@@ -1271,9 +1273,9 @@ export function createInventoryController({ user, push }) {
         await renderDashboard();
       }
     } catch (err) {
-      showToast('Failed to save expense: ' + err.message, 'error');
+      reportError(e.target.querySelector('[data-record-error]'), err);
     } finally {
-      if (submitBtn) submitBtn.disabled = false;
+      submitBtn.disabled = false;
     }
   }
 
@@ -1411,42 +1413,24 @@ export function createInventoryController({ user, push }) {
   }
 
   // ================= MODAL CONTROLLERS & FORM HANDLERS =================
-  function openCreateBatchModal() {
+  function openCreateBatchModal(isReturn = false) {
     const form = document.getElementById('batchForm');
     form.reset();
-    const regularRadio = document.getElementById('batchTypeRegular');
-    if (regularRadio) {
-      regularRadio.checked = true;
-    }
-    handleBatchTypeChange('REGULAR');
-
-    const modalTitle = document.getElementById('batchModalTitle');
-    if (modalTitle) modalTitle.textContent = 'Create Manufacturing Batch';
+    document.getElementById(isReturn ? 'batchTypeReturn' : 'batchTypeRegular').checked = true;
 
     const batchNoInput = document.getElementById('batchNoInput');
     batchNoInput.dataset.origBatchNo = '';
-    batchNoInput.value = `B${String((state.batches.filter(b => !b.isReturnBatch).length || 0) + 1).padStart(3, '0')}`;
+    batchNoInput.readOnly = false;
     
     document.getElementById('batchDateInput').value = new Date().toLocaleDateString('en-GB').replace(/\//g, '.');
-    document.getElementById('batchUnitsInput').value = 10;
-    document.getElementById('batchSleevesInput').value = 12;
-    document.getElementById('batchOperatorInput').value = 'MAYURI';
-    document.getElementById('batchRemarkInput').value = '';
+    document.getElementById('batchSleevesInput').value = '0';
 
-    recalcBatchBomComparison();
-    document.getElementById('batchModal').classList.remove('hidden');
+    handleBatchTypeChange(isReturn ? 'RETURN' : 'REGULAR');
+    openRecordDialog('batchModal');
   }
 
   function openCreateReturnBatchModal() {
-    openCreateBatchModal();
-    const returnRadio = document.getElementById('batchTypeReturn');
-    if (returnRadio) {
-      returnRadio.checked = true;
-    }
-    handleBatchTypeChange('RETURN');
-    const returnCount = state.batches.filter(b => b.isReturnBatch).length || 0;
-    document.getElementById('batchNoInput').value = `RETURN BATCH ${returnCount > 0 ? returnCount + 1 : ''}`.trim();
-    document.getElementById('batchRemarkInput').value = 'Customer return inspected, tested, and repackaged';
+    openCreateBatchModal(true);
   }
 
   function openEditBatchModal(batchNo) {
@@ -1476,6 +1460,7 @@ export function createInventoryController({ user, push }) {
 
     const batchNoInput = document.getElementById('batchNoInput');
     batchNoInput.value = batch.batchNo;
+    batchNoInput.readOnly = true;
     batchNoInput.dataset.origBatchNo = batch.batchNo;
     
     document.getElementById('batchDateInput').value = batch.date;
@@ -1502,7 +1487,7 @@ export function createInventoryController({ user, push }) {
       }
     }
 
-    document.getElementById('batchModal').classList.remove('hidden');
+    openRecordDialog('batchModal');
   }
 
   async function deleteBatch(batchNo) {
@@ -1584,7 +1569,7 @@ export function createInventoryController({ user, push }) {
   }
 
   function closeBatchModal() {
-    document.getElementById('batchModal').classList.add('hidden');
+    document.getElementById('batchModal').close();
   }
 
   function recalcBatchBomComparison() {
@@ -1639,6 +1624,9 @@ export function createInventoryController({ user, push }) {
 
   async function handleBatchSubmit(e) {
     e.preventDefault();
+    const submitButton = e.target.querySelector('button[type=submit]');
+    if (submitButton.disabled) return;
+    e.target.querySelector('[data-record-error]').hidden = true;
     const isReturn = document.getElementById('batchTypeReturn') && document.getElementById('batchTypeReturn').checked;
     const consumedMap = {};
     for (let i = 1; i <= 14; i++) {
@@ -1676,11 +1664,12 @@ export function createInventoryController({ user, push }) {
       isReturnBatch: isReturn
     };
 
+    submitButton.disabled = true;
     try {
       await api('/manufacturing', {
         method: 'POST',
         body: JSON.stringify({ 
-          batchData, 
+          batchData, recordMode: isEdit ? 'edit' : 'create',
           reason: isEdit ? `Batch ${origBatchNo} updated via UI` : (isReturn ? 'Return inspection batch recorded via UI' : 'Manual batch creation via UI')
         })
       });
@@ -1688,7 +1677,9 @@ export function createInventoryController({ user, push }) {
       closeBatchModal();
       await navigateTo('manufacturing', true);
     } catch (err) {
-      showToast('Failed to save batch: ' + err.message, 'error');
+      reportError(e.target.querySelector('[data-record-error]'), err);
+    } finally {
+      submitButton.disabled = false;
     }
   }
 
@@ -1701,22 +1692,15 @@ export function createInventoryController({ user, push }) {
     
     const orderIdInput = document.getElementById('orderIdInput');
     orderIdInput.dataset.origOrderId = '';
-    orderIdInput.value = `#${Math.floor(1400 + Math.random() * 100)}`;
+    orderIdInput.readOnly = false;
     
     document.getElementById('orderDateInput').value = new Date().toLocaleDateString('en-GB').replace(/\//g, '.');
     document.getElementById('orderChannelInput').value = 'SHOPIFY';
-    document.getElementById('orderCustNameInput').value = '';
-    document.getElementById('orderStateInput').value = 'MAHARASHTRA';
-    document.getElementById('orderQtyInput').value = 1;
-    document.getElementById('orderSmallBagsInput').value = 1;
-    document.getElementById('orderBigBagsInput').value = 0;
-    document.getElementById('orderDispatchedInput').value = 'YES';
-    document.getElementById('orderTotalInput').value = 3699;
-    document.getElementById('orderCourierInput').value = 'DELHIVERY';
-    document.getElementById('orderStatusInput').value = 'DELIVERED';
+    document.getElementById('orderDispatchedInput').value = 'NO';
+    document.getElementById('orderStatusInput').value = 'PENDING';
     
     recalcOrderGstPreview();
-    document.getElementById('orderModal').classList.remove('hidden');
+    openRecordDialog('orderModal');
   }
 
   function openEditOrderModal(orderId) {
@@ -1730,6 +1714,7 @@ export function createInventoryController({ user, push }) {
 
     const orderIdInput = document.getElementById('orderIdInput');
     orderIdInput.value = order.orderId;
+    orderIdInput.readOnly = true;
     orderIdInput.dataset.origOrderId = order.orderId;
     
     document.getElementById('orderDateInput').value = order.date;
@@ -1741,15 +1726,15 @@ export function createInventoryController({ user, push }) {
     document.getElementById('orderBigBagsInput').value = order.bigBags || 0;
     document.getElementById('orderDispatchedInput').value = order.dispatched || 'YES';
     document.getElementById('orderTotalInput').value = order.totalAmount;
-    document.getElementById('orderCourierInput').value = order.courierPartner || 'DELHIVERY';
+    document.getElementById('orderCourierInput').value = order.courierPartner || '';
     document.getElementById('orderStatusInput').value = order.status;
 
     recalcOrderGstPreview();
-    document.getElementById('orderModal').classList.remove('hidden');
+    openRecordDialog('orderModal');
   }
 
   function closeOrderModal() {
-    document.getElementById('orderModal').classList.add('hidden');
+    document.getElementById('orderModal').close();
   }
 
   async function deleteSalesOrder(orderId) {
@@ -1816,6 +1801,9 @@ export function createInventoryController({ user, push }) {
 
   async function handleOrderSubmit(e) {
     e.preventDefault();
+    const submitButton = e.target.querySelector('button[type=submit]');
+    if (submitButton.disabled) return;
+    e.target.querySelector('[data-record-error]').hidden = true;
     const origOrderId = document.getElementById('orderIdInput').dataset.origOrderId;
     const isEdit = Boolean(origOrderId);
 
@@ -1834,11 +1822,12 @@ export function createInventoryController({ user, push }) {
       status: document.getElementById('orderStatusInput').value
     };
 
+    submitButton.disabled = true;
     try {
       await api('/sales', {
         method: 'POST',
         body: JSON.stringify({ 
-          orderData, 
+          orderData, recordMode: isEdit ? 'edit' : 'create',
           reason: isEdit ? `Sales order ${origOrderId} updated via UI` : 'Sales order created via UI' 
         })
       });
@@ -1846,7 +1835,9 @@ export function createInventoryController({ user, push }) {
       closeOrderModal();
       await navigateTo('sales', true);
     } catch (err) {
-      showToast('Failed to save order: ' + err.message, 'error');
+      reportError(e.target.querySelector('[data-record-error]'), err);
+    } finally {
+      submitButton.disabled = false;
     }
   }
 
@@ -1857,19 +1848,16 @@ export function createInventoryController({ user, push }) {
     const modalTitle = document.getElementById('purchaseModalTitle');
     if (modalTitle) modalTitle.textContent = 'New Purchase Order';
 
-    const nextId = `PO-${String((state.purchases?.length || 0) + 1).padStart(3, '0')}`;
-    document.getElementById('poIdInput').value = nextId;
+    document.getElementById('poIdInput').readOnly = false;
     document.getElementById('poIdInput').dataset.origPoId = '';
     document.getElementById('poDateInput').value = new Date().toLocaleDateString('en-GB').replace(/\//g, '.');
     document.getElementById('poMatIdInput').value = 'RM001';
-    document.getElementById('poQtyInput').value = '100';
-    document.getElementById('poBasePriceInput').value = '55';
     document.getElementById('poGstRateInput').value = '18%';
     document.getElementById('poInvoiceInput').value = '';
-    document.getElementById('poStatusInput').value = 'RECIEVED';
+    document.getElementById('poStatusInput').value = '';
     
     recalcPoTotalPreview();
-    document.getElementById('purchaseModal').classList.remove('hidden');
+    openRecordDialog('purchaseModal');
   }
 
   function openEditPurchaseModal(purchaseId) {
@@ -1883,6 +1871,7 @@ export function createInventoryController({ user, push }) {
 
     const poIdInput = document.getElementById('poIdInput');
     poIdInput.value = purchase.purchaseId;
+    poIdInput.readOnly = true;
     poIdInput.dataset.origPoId = purchase.purchaseId;
 
     document.getElementById('poDateInput').value = purchase.date;
@@ -1891,27 +1880,17 @@ export function createInventoryController({ user, push }) {
     document.getElementById('poBasePriceInput').value = purchase.basePrice;
     document.getElementById('poGstRateInput').value = purchase.gstRate || '18%';
     document.getElementById('poInvoiceInput').value = purchase.invoice || '';
-    document.getElementById('poStatusInput').value = purchase.status || 'RECIEVED';
+    document.getElementById('poStatusInput').value = ['RECEIVED', 'RECIEVED'].includes(purchase.status) ? 'RECIEVED' : purchase.status || '';
 
     recalcPoTotalPreview();
-    document.getElementById('purchaseModal').classList.remove('hidden');
+    openRecordDialog('purchaseModal');
   }
 
   function closePurchaseModal() {
-    document.getElementById('purchaseModal').classList.add('hidden');
+    document.getElementById('purchaseModal').close();
   }
 
   function handlePoMaterialChange() {
-    const select = document.getElementById('poMatIdInput');
-    const matId = select.value;
-    const defaultPrices = {
-      RM001: 55, RM002: 50, RM003: 3.5, RM004: 2.5, RM005: 2.0, RM006: 0.5,
-      RM007: 15, RM008: 4, RM009: 2, RM010: 1.2, RM011: 1.5, RM012: 1.8,
-      RM013: 8.5, RM014: 1.0
-    };
-    if (defaultPrices[matId] && (!document.getElementById('poBasePriceInput').value || document.getElementById('poBasePriceInput').value === '0')) {
-      document.getElementById('poBasePriceInput').value = defaultPrices[matId];
-    }
     recalcPoTotalPreview();
   }
 
@@ -1928,6 +1907,9 @@ export function createInventoryController({ user, push }) {
 
   async function handlePurchaseSubmit(e) {
     e.preventDefault();
+    const submitButton = e.target.querySelector('button[type=submit]');
+    if (submitButton.disabled) return;
+    e.target.querySelector('[data-record-error]').hidden = true;
     const select = document.getElementById('poMatIdInput');
     const selectedOption = select.options[select.selectedIndex];
     const matName = selectedOption ? selectedOption.getAttribute('data-name') : select.value;
@@ -1948,11 +1930,12 @@ export function createInventoryController({ user, push }) {
       status: document.getElementById('poStatusInput').value
     };
 
+    submitButton.disabled = true;
     try {
       await api('/purchases', {
         method: 'POST',
         body: JSON.stringify({ 
-          purchaseData, 
+          purchaseData, recordMode: isEdit ? 'edit' : 'create',
           reason: isEdit ? `Purchase Order ${origPoId} updated via UI` : `Purchase Order ${purchaseData.purchaseId} saved via UI` 
         })
       });
@@ -1960,7 +1943,9 @@ export function createInventoryController({ user, push }) {
       closePurchaseModal();
       await navigateTo('purchases', true);
     } catch (err) {
-      showToast('Failed to save purchase order: ' + err.message, 'error');
+      reportError(e.target.querySelector('[data-record-error]'), err);
+    } finally {
+      submitButton.disabled = false;
     }
   }
 
@@ -2045,6 +2030,12 @@ export function createInventoryController({ user, push }) {
     return field;
   }
 
+  function openRecordDialog(id) {
+    const dialog = document.getElementById(id);
+    dialog.querySelector('[data-record-error]').hidden = true;
+    dialog.showModal();
+  }
+
   function reportError(target, error) {
     target.textContent = error.message;
     target.hidden = false;
@@ -2106,6 +2097,7 @@ export function createInventoryController({ user, push }) {
     if (!control || control.hidden || (control.dataset.permission && !can(control.dataset.permission))) return;
     const name = control.getAttribute('data-on-' + type);
     if (!Object.hasOwn(actions, name)) return;
+    if (name.startsWith('close') && control.closest('dialog')?.querySelector('button[type=submit]:disabled')) return;
     const args = control.dataset.arg === undefined ? [] : [control.dataset.arg];
     if (control.dataset.arg2 !== undefined) args.push(Number(control.dataset.arg2));
     if (type === 'submit') { event.preventDefault(); args.push(event); }
@@ -2114,7 +2106,7 @@ export function createInventoryController({ user, push }) {
   }
 
   return {
-    render, setQuickFilter, dispatch, openCreateBatchModal, openCreateOrderModal, showToast,
+    render, setQuickFilter, dispatch,
     setUser(user) { state.user = user; },
     clearView() {
       state.generation += 1;
@@ -2123,4 +2115,11 @@ export function createInventoryController({ user, push }) {
       state.charts = {};
     }
   };
+}
+
+function localDate(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }

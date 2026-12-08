@@ -95,6 +95,15 @@ test('Next API preserves the Google seed, scopes uploaded files, and persists co
     assert.deepEqual((await Promise.all(sales)).map(item => item.status), [200, 200]);
     const saved = await request('/sales');
     assert.deepEqual(saved.data.map(order => order.orderId).sort(), ['NEW-A', 'NEW-B']);
+    const duplicate = await request('/sales', { method: 'POST', payload: {
+      recordMode: 'create', orderData: { orderId: 'NEW-A', qty: 7 }
+    } });
+    assert.equal(duplicate.status, 409);
+    assert.equal((await request('/sales')).data.find(order => order.orderId === 'NEW-A').qty, 1);
+    const missing = await request('/sales', { method: 'POST', payload: {
+      recordMode: 'edit', orderData: { orderId: 'NOT-FOUND', qty: 7 }
+    } });
+    assert.equal(missing.status, 404);
     const backup = await request('/backups', { method: 'POST', payload: { label: 'QA' } });
     assert.equal(backup.status, 200);
     await request('/sales/NEW-A', { method: 'DELETE' });

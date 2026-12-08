@@ -32,17 +32,33 @@ export default function WorkspaceShell({ user, children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [period, setPeriod] = useState('ALL');
   const [moduleError, setModuleError] = useState('');
+  const workspace = useRef(null);
   const account = useRef(null);
+  const menuButton = useRef(null);
+  const closeMenuButton = useRef(null);
   const liveUser = useRef(user);
   const view = pathname.split('/')[2];
   const active = modules.find(module => module.id === view);
   const navigation = visibleModules(user);
-  const filterable = ['dashboard', 'manufacturing', 'sales', 'analytics'].includes(view);
+  const filterable = ['manufacturing', 'sales', 'analytics'].includes(view) ||
+    (view === 'dashboard' && hasPermission(user, 'finance.read'));
+  const inventoryView = active && view !== 'members' && view !== 'orders';
 
   useEffect(() => {
     liveUser.current = user;
     controller?.setUser(user);
   }, [user, controller]);
+
+  useEffect(() => {
+    if (!controller) return;
+    const element = workspace.current;
+    const events = ['click', 'input', 'change', 'submit'];
+    const dispatch = event => void controller.dispatch(event.type, event);
+    for (const event of events) element.addEventListener(event, dispatch);
+    return () => {
+      for (const event of events) element.removeEventListener(event, dispatch);
+    };
+  }, [controller]);
 
   useEffect(() => {
     let active = true;
@@ -69,8 +85,20 @@ export default function WorkspaceShell({ user, children }) {
     return () => clearInterval(check);
   }, [router]);
 
-  function submit(type, event) {
-    if (controller) void controller.dispatch(type, event);
+  useEffect(() => {
+    if (!menuOpen) return;
+    closeMenuButton.current?.focus();
+    const mobile = window.matchMedia('(max-width: 650px)');
+    function resetMenu(event) {
+      if (!event.matches) setMenuOpen(false);
+    }
+    mobile.addEventListener('change', resetMenu);
+    return () => mobile.removeEventListener('change', resetMenu);
+  }, [menuOpen]);
+
+  function closeMenu() {
+    setMenuOpen(false);
+    requestAnimationFrame(() => menuButton.current?.focus());
   }
 
   function applyPeriod(value) {
@@ -80,13 +108,14 @@ export default function WorkspaceShell({ user, children }) {
 
   return (
     <WorkspaceContext.Provider value={controller}>
-      <div id="workspace" className={menuOpen ? 'nav-open' : undefined}
-        onClick={event => submit('click', event)} onInput={event => submit('input', event)}
-        onChange={event => submit('change', event)} onSubmit={event => submit('submit', event)}>
-        <aside className="w-64 shrink-0 flex flex-col border-r border-slate-800 bg-slate-900 text-slate-300">
+      <div id="workspace" ref={workspace} className={menuOpen ? 'nav-open' : undefined}
+        onKeyDown={event => { if (menuOpen && event.key === 'Escape' && !event.defaultPrevented && !account.current.open) closeMenu(); }}>
+        {menuOpen && <button type="button" className="workspace-nav-backdrop" tabIndex={-1} aria-label="Close menu" onClick={closeMenu} />}
+        <aside id="workspaceSidebar" className="w-64 shrink-0 flex flex-col border-r border-slate-800 bg-slate-900 text-slate-300">
           <div className="h-16 flex items-center px-4 gap-3 border-b border-slate-800">
             <img className="w-10 h-10 rounded-xl bg-white object-contain" width="40" height="40" src="/logo.png" alt="" />
             <div><strong className="text-white font-extrabold">BABLI</strong><p className="text-[10px] font-mono tracking-wider text-slate-400">HARD2SOFT INVENTORY</p></div>
+            <button type="button" className="mobile-nav-close" ref={closeMenuButton} onClick={closeMenu} aria-label="Close menu">×</button>
           </div>
           <div className="p-3 mx-3 my-3 bg-slate-800/70 border border-slate-700 rounded-xl">
             <div className="flex justify-between items-center gap-2">
@@ -113,24 +142,21 @@ export default function WorkspaceShell({ user, children }) {
             ))}
           </nav>
         </aside>
-        <main className="min-w-0 flex-1 flex flex-col h-dvh overflow-hidden bg-slate-50">
+        <main className="min-w-0 flex-1 flex flex-col h-dvh overflow-hidden bg-slate-50" inert={menuOpen}>
           <header className="h-16 bg-white border-b border-slate-200 px-8 flex items-center justify-between flex-shrink-0">
             <div className="flex items-center gap-4">
-              <button id="mobileMenu" className="work-button" type="button" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>Menu</button>
-              <h2 id="pageTitle" className="text-xl font-extrabold tracking-tight">{active?.title || 'Workspace'}</h2>
-              {filterable && <div id="periodFilterContainer" className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button id="mobileMenu" ref={menuButton} className="work-button" type="button" aria-expanded={menuOpen}
+                aria-controls="workspaceSidebar" onClick={() => setMenuOpen(true)}>Menu</button>
+              <h1 id="pageTitle" className="text-xl font-extrabold tracking-tight">{active?.title || 'Workspace'}</h1>
+              {filterable && <div id="periodFilterContainer" role="group" aria-label="Date range" className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
                 {periods.map(([key, label]) => <button key={key} type="button" aria-pressed={period === key}
                   className={period === key ? 'work-button !bg-white' : 'px-2 py-1 text-xs font-semibold text-slate-600'}
                   onClick={() => applyPeriod(key)} disabled={!controller}>{label}</button>)}
               </div>}
             </div>
-            <div className="quick-actions flex items-center gap-3">
-              {hasPermission(user, 'manufacturing.write') && <button className="work-button" type="button" disabled={!controller} onClick={() => controller?.openCreateBatchModal()}>New Batch</button>}
-              {hasPermission(user, 'sales.write') && <button className="work-primary" type="button" disabled={!controller} onClick={() => controller?.openCreateOrderModal()}>New Sales Order</button>}
-            </div>
           </header>
           <div id="contentViewport" className="flex-1 overflow-y-auto p-8 custom-scrollbar">
-            {moduleError && <p role="alert" className="sign-error">{moduleError}</p>}
+            {moduleError && inventoryView && <p role="alert" className="sign-error">{moduleError}</p>}
             {children}
           </div>
         </main>
@@ -143,6 +169,7 @@ export default function WorkspaceShell({ user, children }) {
 }
 
 function AccountDialog({ account }) {
+  const form = useRef(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   async function submit(event) {
@@ -159,9 +186,11 @@ function AccountDialog({ account }) {
     }
   }
 
-  return <dialog ref={account} id="accountDialog" className="work-card w-full max-w-md" onClose={() => setError('')}>
-    <div className="work-lead"><h3>Change password</h3><button className="work-button" type="button" onClick={() => account.current.close()}>Close</button></div>
-    <form className="work-form" onSubmit={submit}>
+  return <dialog ref={account} id="accountDialog" className="work-card w-full max-w-md" aria-labelledby="account-title"
+    onCancel={event => { if (submitting) event.preventDefault(); }} onClose={() => { setError(''); form.current.reset(); }}>
+    <div className="work-lead"><h3 id="account-title">Change password</h3><button className="work-button" type="button"
+      onClick={() => account.current.close()} disabled={submitting}>Close</button></div>
+    <form ref={form} className="work-form" onSubmit={submit}>
       <label className="work-field">Current password<input className="work-control" name="current" type="password" autoComplete="current-password" required /></label>
       <label className="work-field">New password<input className="work-control" name="password" type="password" autoComplete="new-password" minLength={12} required /></label>
       {error && <p className="sign-error" role="alert">{error}</p>}

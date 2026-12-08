@@ -5,6 +5,14 @@ import { ManufacturingEngine } from '../services/manufacturingEngine.js';
 import { SalesEngine } from '../services/salesEngine.js';
 import { AnalyticsEngine } from '../services/analyticsEngine.js';
 import { DateEngine } from '../services/dateEngine.js';
+import { RequestError } from './errors.js';
+
+function checkRecordMode(mode, id, exists, label) {
+  if (!mode) return;
+  if (!id) throw new RequestError(400, 'Enter a ' + label + '.');
+  if (mode === 'create' && exists) throw new RequestError(409, 'That ' + label + ' already exists. Use a different identifier.');
+  if (mode === 'edit' && !exists) throw new RequestError(404, 'This record no longer exists. Close the form and refresh the list.');
+}
 
 export class Inventory {
   constructor(state, record = () => {}) {
@@ -66,7 +74,9 @@ export class Inventory {
     });
   }
 
-  saveBatch(user, batchData, reason = '') {
+  saveBatch(user, batchData, reason = '', mode) {
+    const id = typeof batchData.batchNo === 'string' ? batchData.batchNo.trim() : '';
+    checkRecordMode(mode, id, this.manufacturingEngine.batches.some(batch => batch.batchNo === id), 'batch number');
     const saved = this.manufacturingEngine.saveBatch(batchData, (auditData) => {
       this.auditService.record({
         ...auditData,
@@ -136,9 +146,10 @@ export class Inventory {
     return list;
   }
 
-  saveSalesOrder(user, orderData, reason = '') {
+  saveSalesOrder(user, orderData, reason = '', mode) {
     const normalized = this.salesEngine.normalizeOrder(orderData, this.salesEngine.orders.length + 1);
     const existingIdx = this.salesEngine.orders.findIndex(o => o.orderId === normalized.orderId);
+    checkRecordMode(mode, normalized.orderId, existingIdx >= 0, 'sales order ID');
 
     let prev = null;
     if (existingIdx >= 0) {
@@ -233,12 +244,14 @@ export class Inventory {
     return this.purchases;
   }
 
-  savePurchase(user, purchaseData, reason = '') {
+  savePurchase(user, purchaseData, reason = '', mode) {
     if (!hasPermission(user, 'purchases.write')) {
       throw new Error('Permission required to create or edit purchase orders');
     }
     const purchaseId = String(purchaseData.purchaseId || `PO-${String(this.purchases.length + 1).padStart(3, '0')}`).trim();
     const existingIdx = this.purchases.findIndex(p => p.purchaseId === purchaseId);
+    const id = typeof purchaseData.purchaseId === 'string' ? purchaseData.purchaseId.trim() : '';
+    checkRecordMode(mode, id, existingIdx >= 0, 'purchase order ID');
     
     const normalizedPurchase = {
       date: purchaseData.date || '2026-08-01',
